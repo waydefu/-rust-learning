@@ -185,9 +185,16 @@ fn respond(root: &Path, base: &str, req: &Request) -> Response {
         r.extra = "Allow: GET, HEAD\r\n".into();
         return r;
     }
-    let raw = req.target.split('?').next().unwrap_or("");
+    let (raw, query) = req.target.split_once('?').unwrap_or((&req.target, ""));
+    let redirect_to = |path: &str| {
+        if req.target.contains('?') {
+            redirect(&format!("{path}?{query}"))
+        } else {
+            redirect(path)
+        }
+    };
     if base != "/" && raw == base.trim_end_matches('/') {
-        return redirect(base);
+        return redirect_to(base);
     }
     let Some(relative) = raw.strip_prefix(base) else {
         return not_found(root);
@@ -206,7 +213,7 @@ fn respond(root: &Path, base: &str, req: &Request) -> Response {
     let index = path.join("index.html");
     let file = if let Some(file) = contained_file(root, &index) {
         if !raw.ends_with('/') {
-            return redirect(&format!("{raw}/"));
+            return redirect_to(&format!("{raw}/"));
         }
         file
     } else if raw.ends_with('/') {
@@ -357,6 +364,14 @@ mod tests {
         assert_eq!(
             get("/course/chapters/ownership").status,
             "308 Permanent Redirect"
+        );
+        assert_eq!(
+            get("/course?x=1&y=%2F").extra,
+            "Location: /course/?x=1&y=%2F\r\n"
+        );
+        assert_eq!(
+            get("/course/chapters/ownership?v=1").extra,
+            "Location: /course/chapters/ownership/?v=1\r\n"
         );
         assert_eq!(get("/course/chapters/ownership/?v=1").body, b"lesson");
         assert_eq!(

@@ -69,6 +69,7 @@ pub(super) struct RenderReport<'a> {
     pub fallback: usize,
 }
 pub(super) struct Input<'a> {
+    pub root: &'a Path,
     pub base: &'a str,
     pub lessons: Vec<Lesson<'a>>,
     pub pages: Vec<Page>,
@@ -159,20 +160,17 @@ pub(super) fn verify(input: &Input<'_>) -> Result<Summary> {
             }
         }
     }
-    if chapter_ids.len() != 21
-        || chapter_ids
-            .iter()
-            .enumerate()
-            .any(|(i, id)| id.parse::<usize>().ok() != Some(i + 1))
-    {
-        errors.push("章節必須依序涵蓋 01–21".into());
+    if !super::schema::valid_chapter_ids(chapter_ids.iter().copied()) {
+        errors.push(format!(
+            "章節必須依序涵蓋 01–{:02}",
+            super::schema::CHAPTER_COUNT
+        ));
     }
-    if resource_ids.len() != 8
-        || resource_ids.iter().enumerate().any(|(i, id)| {
-            id.strip_prefix('A').and_then(|s| s.parse::<usize>().ok()) != Some(i + 1)
-        })
-    {
-        errors.push("附錄必須依序涵蓋 A01–A08".into());
+    if !super::schema::valid_resource_ids(resource_ids.iter().copied()) {
+        errors.push(format!(
+            "附錄必須依序涵蓋 A01–A{:02}",
+            super::schema::RESOURCE_COUNT
+        ));
     }
     if !unique(&ids) || !unique(&slugs) || !unique(&paths) {
         errors.push("課程識別碼、slug 與路徑不可重複".into())
@@ -248,7 +246,7 @@ pub(super) fn verify(input: &Input<'_>) -> Result<Summary> {
             }
         }
     }
-    let dist = Path::new("dist");
+    let dist = input.root;
     let mut assets = BTreeSet::new();
     let mut checked = 0usize;
     for (route, page) in &pages {
