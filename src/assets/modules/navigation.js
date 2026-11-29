@@ -75,6 +75,15 @@ export function initNavigation() {
       first.focus();
     }
   });
+  searchResults.addEventListener('click', event => {
+    const link = event.target.closest('a');
+    if (!link || event.defaultPrevented || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+        (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+    const url = new URL(link.href);
+    if (url.origin === location.origin && url.pathname === location.pathname &&
+        url.search === location.search && url.hash && search.open) search.close();
+  });
   searchResults.addEventListener('keydown', event => {
     if (!['ArrowUp', 'ArrowDown'].includes(event.key) || !event.target.matches('a')) return;
     const links = Array.from(searchResults.querySelectorAll('a'));

@@ -8,7 +8,7 @@ const origin = 'https://rust-learning.test';
 const base = '/-rust-learning/';
 const address = (path = '') => origin + base + path;
 
-test.beforeEach(async ({page}) => {
+async function installFixture(page) {
   // Serve the Pages output in the browser without requiring a bound local port.
   // For a live or local hosted test, set TEST_ORIGIN and use its same base path.
   if (process.env.TEST_ORIGIN) return;
@@ -20,7 +20,8 @@ test.beforeEach(async ({page}) => {
     if ((await stat(file).catch(() => null))?.isFile()) return route.fulfill({path:file});
     return route.fulfill({status:404, path:join(projectRoot,'dist','404.html')});
   });
-});
+}
+test.beforeEach(async ({page}) => installFixture(page));
 
 const target = path => process.env.TEST_ORIGIN ? process.env.TEST_ORIGIN.replace(/\/$/, '') + base + (path ?? '') : address(path);
 
@@ -57,6 +58,53 @@ test('search finds Chinese concepts and named diagnostics with keyboard navigati
   await expect(page.locator('#search-results a').first()).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', {level:1})).toContainText(/所有權|診斷/);
+});
+
+test('same-page search closes dialog and follows the selected heading', async ({page}) => {
+  await page.goto(target('chapters/ownership/'));
+  await page.getByRole('button', {name:'搜尋教材'}).click();
+  await page.getByRole('searchbox', {name:'搜尋詞'}).fill('懸空參考到底危險在哪');
+  const result = page.locator('#search-results a[href*="chapters/ownership/#"]').first();
+  await expect(result).toBeVisible();
+  const href = await result.getAttribute('href');
+  await result.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', {name:'搜尋教材'})).toBeHidden();
+  await expect(page).toHaveURL(new URL(href, page.url()).href);
+  expect(await page.evaluate(() => !!document.getElementById(decodeURIComponent(location.hash.slice(1))))).toBe(true);
+});
+
+test('progress synchronizes between tabs and resets after storage clear', async ({page, context}) => {
+  await page.goto(target());
+  const start = page.locator('[data-start]');
+  const resume = page.locator('[data-resume]');
+  const initialStart = await start.getAttribute('href');
+  const initialResume = await resume.getAttribute('href');
+  const other = await context.newPage();
+  try {
+    await installFixture(other);
+    await other.goto(target('chapters/ownership/'));
+    await expect(resume).toHaveAttribute('href', /chapters\/ownership\//);
+    await other.getByRole('button', {name:'標記完成'}).click();
+    await expect(page.locator('progress')).toHaveJSProperty('value', 1);
+    await other.getByRole('button', {name:'取消完成'}).click();
+    await expect(page.locator('progress')).toHaveJSProperty('value', 0);
+    await other.goto(target('chapters/getting-started/'));
+    await expect(resume).toHaveAttribute('href', /chapters\/getting-started\//);
+    await other.goto(target());
+    await other.evaluate(() => {
+      localStorage.setItem('rust-learning-completed-01','1');
+      localStorage.setItem('rust-learning-last-section-01','quick-check');
+    });
+    await expect(page.locator('progress')).toHaveJSProperty('value', 1);
+    await expect(resume).toHaveAttribute('href', /#quick-check$/);
+    await other.evaluate(() => localStorage.clear());
+    await expect(page.locator('progress')).toHaveJSProperty('value', 0);
+    await expect(start).toHaveAttribute('href', initialStart);
+    await expect(resume).toHaveAttribute('href', initialResume);
+  } finally {
+    await other.close();
+  }
 });
 
 test('ownership states, quiz feedback, clipboard, theme and progress persist', async ({page, context}) => {
@@ -126,8 +174,10 @@ test('lesson and quiz explanation are readable without JavaScript', async ({brow
   try {
     const page = await noJS.newPage();
     const file = join(projectRoot,'dist','chapters','ownership','index.html');
-    await page.route(address('chapters/ownership/'), route => route.fulfill({path:file}));
-    await page.goto(address('chapters/ownership/'));
+    if (!process.env.TEST_ORIGIN) {
+      await page.route(address('chapters/ownership/'), route => route.fulfill({path:file}));
+    }
+    await page.goto(target('chapters/ownership/'));
     await expect(page.getByRole('heading',{level:1})).toContainText('所有權');
     await expect(page.getByText(/drop 消耗 b/)).toBeVisible();
     await expect(page.locator('[data-callout="context"] .callout-title')).toHaveText('名字還在，資料就一定還在嗎？');
