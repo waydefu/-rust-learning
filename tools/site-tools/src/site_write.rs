@@ -2,7 +2,8 @@
 //! native Rust copies the static assets and owns publication to the local dist.
 use std::{
     collections::HashSet,
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
@@ -110,7 +111,12 @@ pub fn write_site(root: &Path, files: &[(&str, &str)]) -> io::Result<()> {
             file.parent()
                 .ok_or_else(|| io::Error::other("missing parent"))?,
         )?;
-        fs::write(file, text.as_bytes())?;
+        // Generated files must not silently overwrite copied static assets.
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(file)?
+            .write_all(text.as_bytes())?;
     }
     // Preserve the previous dist until every new file has been staged. Keep a
     // backup while swapping, and restore it if the final rename fails.
@@ -189,6 +195,11 @@ mod tests {
         );
         assert!(!root.0.join("dist/stale.html").exists());
         // A collision must leave the last successful build intact.
+        assert!(write_site(&root.0, &[("assets/nested/icon.bin", "collision")]).is_err());
+        assert_eq!(
+            fs::read(root.0.join("dist/assets/nested/icon.bin")).unwrap(),
+            [0, 255, 1]
+        );
         assert!(write_site(&root.0, &[("assets/nested", "collision")]).is_err());
         assert!(root.0.join("dist/chapters/a/index.html").is_file());
     }
