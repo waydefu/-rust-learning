@@ -7,11 +7,15 @@ import { projectRoot } from './support/course.mjs';
 const origin = 'https://rust-learning.test';
 const base = '/-rust-learning/';
 const address = (path = '') => origin + base + path;
+const liveBase = process.env.TEST_BASE_URL
+  ? new URL(process.env.TEST_BASE_URL)
+  : process.env.TEST_ORIGIN ? new URL(base, process.env.TEST_ORIGIN) : null;
+if (liveBase && !liveBase.pathname.endsWith('/')) throw new Error('TEST_BASE_URL must end in /');
 
 async function installFixture(page) {
   // Serve the Pages output in the browser without requiring a bound local port.
-  // For a live or local hosted test, set TEST_ORIGIN and use its same base path.
-  if (process.env.TEST_ORIGIN) return;
+  // TEST_BASE_URL is the complete hosted base URL (including trailing slash).
+  if (liveBase) return;
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin || !url.pathname.startsWith(base)) return route.abort();
@@ -23,7 +27,7 @@ async function installFixture(page) {
 }
 test.beforeEach(async ({page}) => installFixture(page));
 
-const target = path => process.env.TEST_ORIGIN ? process.env.TEST_ORIGIN.replace(/\/$/, '') + base + (path ?? '') : address(path);
+const target = (path = '') => liveBase ? new URL(path, liveBase).href : address(path);
 
 test('home to chapter to next chapter and deep reload', async ({page}) => {
   const errors = [];
@@ -174,7 +178,7 @@ test('lesson and quiz explanation are readable without JavaScript', async ({brow
   try {
     const page = await noJS.newPage();
     const file = join(projectRoot,'dist','chapters','ownership','index.html');
-    if (!process.env.TEST_ORIGIN) {
+    if (!liveBase) {
       await page.route(address('chapters/ownership/'), route => route.fulfill({path:file}));
     }
     await page.goto(target('chapters/ownership/'));
