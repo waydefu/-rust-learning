@@ -1,5 +1,5 @@
 //! Build the search index from typed lesson data.
-use std::fmt::Write as _;
+use crate::json::write_string as string;
 
 pub struct Heading<'a> {
     pub id: &'a str,
@@ -14,27 +14,6 @@ pub struct Lesson<'a> {
     pub href: &'a str,
     pub text: &'a str,
     pub headings: Vec<Heading<'a>>,
-}
-
-// JSON strings preserve Unicode and escape every control character.
-fn string(out: &mut String, value: &str) {
-    out.push('"');
-    for ch in value.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{08}' => out.push_str("\\b"),
-            '\u{0c}' => out.push_str("\\f"),
-            c if c <= '\u{1f}' => {
-                write!(out, "\\u{:04x}", c as u32).expect("String write");
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
 }
 
 fn property(out: &mut String, name: &str, value: &str) {

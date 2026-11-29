@@ -334,16 +334,8 @@ impl Course {
         let result = Self { data, lessons };
         let chapters = result.chapters();
         let resources = result.resources();
-        if chapters.len() != 21
-            || resources.len() != 8
-            || chapters
-                .iter()
-                .enumerate()
-                .any(|(i, l)| l.entry.id != format!("{:02}", i + 1))
-            || resources
-                .iter()
-                .enumerate()
-                .any(|(i, l)| l.entry.id != format!("A{:02}", i + 1))
+        if !schema::valid_chapter_ids(chapters.iter().map(|l| l.entry.id.as_str()))
+            || !schema::valid_resource_ids(resources.iter().map(|l| l.entry.id.as_str()))
         {
             return Err("章節及延伸教材編號不完整".into());
         }

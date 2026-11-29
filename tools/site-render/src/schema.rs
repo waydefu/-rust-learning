@@ -2,6 +2,23 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+pub(super) const CHAPTER_COUNT: usize = 21;
+pub(super) const RESOURCE_COUNT: usize = 8;
+
+fn valid_ids<'a>(ids: impl IntoIterator<Item = &'a str>, prefix: &str, count: usize) -> bool {
+    let mut ids = ids.into_iter();
+    (1..=count).all(|i| ids.next().is_some_and(|id| id == format!("{prefix}{i:02}")))
+        && ids.next().is_none()
+}
+
+pub(super) fn valid_chapter_ids<'a>(ids: impl IntoIterator<Item = &'a str>) -> bool {
+    valid_ids(ids, "", CHAPTER_COUNT)
+}
+
+pub(super) fn valid_resource_ids<'a>(ids: impl IntoIterator<Item = &'a str>) -> bool {
+    valid_ids(ids, "A", RESOURCE_COUNT)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct CatalogEntry {
@@ -135,6 +152,17 @@ pub(super) struct LanguageCount {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn course_ids_require_exact_order_and_padding() {
+        assert!(valid_ids(["01", "02"], "", 2));
+        assert!(!valid_ids(["1", "02"], "", 2));
+        assert!(!valid_ids(["02", "01"], "", 2));
+        assert!(!valid_ids(["01"], "", 2));
+        assert!(!valid_ids(["01", "02", "03"], "", 2));
+        assert!(valid_ids(["A01", "A02"], "A", 2));
+        assert!(!valid_ids(["A01", "02"], "A", 2));
+    }
 
     #[test]
     fn schema_rejects_wrong_types_and_unknown_fields() {
