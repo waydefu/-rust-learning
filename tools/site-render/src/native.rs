@@ -614,6 +614,7 @@ fn render(course: &Course, base: &str) -> Result<(Vec<(String, String)>, schema:
             *counts.entry(lang.to_owned()).or_default() += 1;
             rendered.push(highlight::block(
                 &ex.info,
+                &ex.code,
                 &highlight::highlight(lang, &ex.code),
                 &copy,
             ));

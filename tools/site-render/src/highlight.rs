@@ -537,7 +537,7 @@ pub(super) fn highlight(lang: &str, source: &str) -> String {
     }
     out
 }
-pub(super) fn block(info: &str, highlighted: &str, icon: &str) -> String {
+pub(super) fn block(info: &str, source: &str, highlighted: &str, icon: &str) -> String {
     let mut parts = info.split_whitespace();
     let language = parts.next().unwrap_or("");
     let mode = parts.next().unwrap_or("");
@@ -549,6 +549,9 @@ pub(super) fn block(info: &str, highlighted: &str, icon: &str) -> String {
         _ => "程式碼",
     };
     let note = match mode {
+        "run" if language == "rust" && super::examples::main_line(source, true) => "完整程式",
+        "run" if language == "rust" => "片段：放進 fn main()",
+        "program" if language == "rust" => "完整程式",
         "fragment" => "片段",
         "continuation" => "接續範例",
         "test" => "測試片段",
@@ -570,6 +573,12 @@ pub(super) fn block(info: &str, highlighted: &str, icon: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn runnable_labels_match_runner() {
+        assert!(block("rust run", "fn main() {}", "", "").contains("完整程式"));
+        assert!(block("rust run", "let a = 1;", "", "").contains("片段：放進 fn main()"));
+    }
+
     #[test]
     fn native_candidate_escapes_and_colors() {
         let h = highlight("rust", "let x = 42; // <&\n");
@@ -604,7 +613,7 @@ mod tests {
     }
     #[test]
     fn wrapper_preserves_contract() {
-        let h = block("rust error E0382", "&lt;", "ICON");
+        let h = block("rust error E0382", "<", "&lt;", "ICON");
         assert!(h.contains("Rust <small>編譯反例</small>"));
         assert!(h.contains("data-copy hidden>ICON"));
         assert!(h.ends_with("</code></pre></div>\n"));

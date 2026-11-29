@@ -294,6 +294,10 @@ greet("世界");
 fn first_word(s: &str) -> &str {
     s.split_whitespace().next().unwrap_or("")
 }
+assert_eq!(first_word("Rust language"), "Rust");
+assert_eq!(first_word("  中文 教材"), "中文");
+assert_eq!(first_word(" \t "), "");
+assert_eq!(first_word(""), "");
 // 預期無輸出
 ```
 
