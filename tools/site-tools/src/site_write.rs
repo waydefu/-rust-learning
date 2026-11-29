@@ -2,7 +2,8 @@
 //! native Rust copies the static assets and owns publication to the local dist.
 use std::{
     collections::HashSet,
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
@@ -75,6 +76,15 @@ fn stage(root: &Path) -> io::Result<Stage> {
 }
 
 pub fn write_site(root: &Path, files: &[(&str, &str)]) -> io::Result<()> {
+    write_site_validated(root, files, |_| Ok(()))
+}
+
+/// Run validation against the staged output before replacing the current site.
+pub fn write_site_validated(
+    root: &Path,
+    files: &[(&str, &str)],
+    validate: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
     let mut seen = HashSet::new();
     if files.len() > 1000
         || files
@@ -110,8 +120,14 @@ pub fn write_site(root: &Path, files: &[(&str, &str)]) -> io::Result<()> {
             file.parent()
                 .ok_or_else(|| io::Error::other("missing parent"))?,
         )?;
-        fs::write(file, text.as_bytes())?;
+        // Generated files must not silently overwrite copied static assets.
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(file)?
+            .write_all(text.as_bytes())?;
     }
+    validate(&output)?;
     // Preserve the previous dist until every new file has been staged. Keep a
     // backup while swapping, and restore it if the final rename fails.
     let backup = temp.0.join("previous");
@@ -168,6 +184,22 @@ mod tests {
     }
 
     #[test]
+    fn validation_failure_preserves_previous_output() {
+        let root = stage(&std::env::temp_dir()).unwrap();
+        fs::create_dir_all(root.0.join("src/assets")).unwrap();
+        write_site(&root.0, &[("index.html", "old")]).unwrap();
+        let result = write_site_validated(&root.0, &[("index.html", "new")], |output| {
+            assert_eq!(fs::read_to_string(output.join("index.html"))?, "new");
+            Err(io::Error::other("validation failed"))
+        });
+        assert!(result.is_err());
+        assert_eq!(
+            fs::read_to_string(root.0.join("dist/index.html")).unwrap(),
+            "old"
+        );
+    }
+
+    #[test]
     fn writes_nested_output_copies_binary_assets_and_removes_stale_files() {
         let root = stage(&std::env::temp_dir()).unwrap();
         fs::create_dir_all(root.0.join("src/assets/nested")).unwrap();
@@ -189,6 +221,11 @@ mod tests {
         );
         assert!(!root.0.join("dist/stale.html").exists());
         // A collision must leave the last successful build intact.
+        assert!(write_site(&root.0, &[("assets/nested/icon.bin", "collision")]).is_err());
+        assert_eq!(
+            fs::read(root.0.join("dist/assets/nested/icon.bin")).unwrap(),
+            [0, 255, 1]
+        );
         assert!(write_site(&root.0, &[("assets/nested", "collision")]).is_err());
         assert!(root.0.join("dist/chapters/a/index.html").is_file());
     }

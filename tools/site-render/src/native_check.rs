@@ -61,7 +61,10 @@ fn typed_index(v: &[schema::SearchEntry]) -> Vec<super::super::site_check::Index
         .collect()
 }
 pub(super) fn check(course: &Course, base: &str) -> Result<()> {
-    let root = Path::new("dist");
+    check_at(course, base, Path::new("dist"))
+}
+
+pub(super) fn check_at(course: &Course, base: &str, root: &Path) -> Result<()> {
     use super::super::site_check;
     let stages = course.stages();
     let lessons = course
@@ -194,6 +197,7 @@ pub(super) fn check(course: &Course, base: &str) -> Result<()> {
     let index = load::<Vec<schema::SearchEntry>>(root.join("assets/search-index.json"));
     let expected_index = course.index(base);
     let summary = site_check::verify(&site_check::Input {
+        root,
         base,
         lessons,
         pages,

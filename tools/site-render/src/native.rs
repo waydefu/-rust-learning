@@ -17,7 +17,8 @@ fn fail(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 fn read(path: impl AsRef<Path>) -> Result<String> {
-    fs::read_to_string(path).map_err(fail)
+    let path = path.as_ref();
+    fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 fn load<T: DeserializeOwned>(path: impl AsRef<Path>) -> Result<T> {
     let path = path.as_ref();
@@ -334,16 +335,8 @@ impl Course {
         let result = Self { data, lessons };
         let chapters = result.chapters();
         let resources = result.resources();
-        if chapters.len() != 21
-            || resources.len() != 8
-            || chapters
-                .iter()
-                .enumerate()
-                .any(|(i, l)| l.entry.id != format!("{:02}", i + 1))
-            || resources
-                .iter()
-                .enumerate()
-                .any(|(i, l)| l.entry.id != format!("A{:02}", i + 1))
+        if !schema::valid_chapter_ids(chapters.iter().map(|l| l.entry.id.as_str()))
+            || !schema::valid_resource_ids(resources.iter().map(|l| l.entry.id.as_str()))
         {
             return Err("章節及延伸教材編號不完整".into());
         }
@@ -353,6 +346,24 @@ impl Course {
             .any(|l| stages.iter().filter(|st| st.id == l.entry.group).count() != 1)
         {
             return Err("教材群組不完整".into());
+        }
+        if stages
+            .iter()
+            .flat_map(|stage| result.stage_chapters(stage))
+            .map(|lesson| lesson.entry.id.as_str())
+            .ne(chapters.iter().map(|lesson| lesson.entry.id.as_str()))
+        {
+            return Err("教材階段順序與章節編號不一致".into());
+        }
+        for lesson in &chapters {
+            if !result.data.quizzes.contains_key(&lesson.entry.slug) {
+                return Err(format!("缺少章節測驗：{}", lesson.entry.slug));
+            }
+        }
+        for slug in result.data.quizzes.keys().chain(result.data.flows.keys()) {
+            if !slugs.contains(slug) {
+                return Err(format!("未知教材資料：{slug}"));
+            }
         }
         let files = fs::read_dir("content")
             .map_err(fail)?
@@ -811,7 +822,7 @@ fn render(course: &Course, base: &str) -> Result<(Vec<(String, String)>, schema:
         report,
     ))
 }
-fn build(course: &Course, base: &str) -> Result<()> {
+fn build(course: &Course, base: &str, validate: bool) -> Result<()> {
     course.preflight()?;
     let (mut output, report) = render(course, base)?;
     let hrefs: Vec<_> = course.lessons.iter().map(|l| l.entry.href(base)).collect();
@@ -853,7 +864,14 @@ fn build(course: &Course, base: &str) -> Result<()> {
         .iter()
         .map(|(path, text)| (path.as_str(), text.as_str()))
         .collect();
-    site_tools::site_write::write_site(Path::new("."), &files).map_err(fail)?;
+    if validate {
+        site_tools::site_write::write_site_validated(Path::new("."), &files, |root| {
+            check::check_at(course, base, root).map_err(std::io::Error::other)
+        })
+        .map_err(fail)?;
+    } else {
+        site_tools::site_write::write_site(Path::new("."), &files).map_err(fail)?;
+    }
     println!(
         "Built {} HTML pages at {base} (Rust CLI, no Node)",
         pages(course).len()
@@ -903,12 +921,11 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     let base = base_path()?;
     let course = Course::load()?;
     match args[0].as_str() {
-        "build" => build(&course, &base),
+        "build" => build(&course, &base, false),
         "check" => check::check(&course, &base),
         "check-rust" => check_examples(&course),
         "dev" => {
-            build(&course, &base)?;
-            check::check(&course, &base)?;
+            build(&course, &base, true)?;
             site_tools::site_preview::serve(Path::new("dist")).map_err(fail)
         }
         _ => Err("未知指令；請使用 build、check、check-rust 或 dev".into()),

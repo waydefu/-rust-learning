@@ -2,11 +2,11 @@
 
 ## 儲存庫管理（需管理權限）
 
-2026-11-24 讀取 GitHub main protected=false、rulesets 為空；PR #15 仍開啟。工具無 branch delete/ruleset write 接口，因此下列為待維護者操作，不宣稱已改設定。
+2026-11-29 複查 GitHub main protected=false、rulesets 為空；PR #15 已於 2026-11-25 合併，main 提交 c2afdac 的八個工作全部成功。PR #16–#18 尚為 Draft，各自的 CI 已通過，未合併。工具無 branch delete/ruleset write 接口，因此下列為待維護者操作，不宣稱已改設定。
 
-在 Settings → Rules → Rulesets 建立 main 規則：Require a pull request before merging、Require status checks to pass、Block force pushes、Restrict deletions。待 PR #15 的新工作全部出現並驗證後，選擇六個驗收 job（教材與網站驗證、無 Node 的 Rust CLI 驗證、跨瀏覽器與 Android 模擬、Rust 品質與依賴稽核、隔離環境教材驗證、Rust 測試覆蓋率）；不把僅 main 執行的部署 job 設為 PR 必要檢查。按團隊情況決定審核人數，避免單人專案把自己鎖住。可開啟合併後自動刪除 head branch。
+在 Settings → Rules → Rulesets 建立 main 規則：Require a pull request before merging、Require status checks to pass、Block force pushes、Restrict deletions。PR #15 的新工作已出現並驗證，可選擇六個驗收 job（教材與網站驗證、無 Node 的 Rust CLI 驗證、跨瀏覽器與 Android 模擬、Rust 品質與依賴稽核、隔離環境教材驗證、Rust 測試覆蓋率）；不把僅 main 執行的部署 job 設為 PR 必要檢查。按團隊情況決定審核人數，避免單人專案把自己鎖住。可開啟合併後自動刪除 head branch。
 
-下列 14 個分支的當前 tip 與已合併 PR 的 head SHA 完全相符，僅在確認未被重新使用且無其他依賴時刪除；不刪 main、目前 PR #15 分支。GitHub Branches 頁面可逐一確認 merged 狀態。新產物基準已入庫，不需為舊版 oracle 保留分支。
+下列 14 個分支曾於 2026-11-24 確認 tip 與已合併 PR 的 head SHA 相符；刪除前必須重新核對，僅在確認未被重新使用且無其他依賴時刪除；不刪 main 或仍有開啟 PR 的分支。GitHub Branches 頁面可逐一確認 merged 狀態。新產物基準已入庫，不需為舊版 oracle 保留分支。
 
 | PR | 分支 |
 | --- | --- |

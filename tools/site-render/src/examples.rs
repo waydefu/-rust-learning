@@ -363,6 +363,9 @@ impl Runner {
             if mode == "run" && output.success {
                 verify_output(&expected_output(source)?, &output.stdout)?;
             }
+            if mode == "test" && output.success {
+                verify_test_run(&output.stdout)?;
+            }
             success(output)?;
             self.stats.run += 1;
         }
@@ -508,9 +511,33 @@ pub(super) fn check(lessons: &[Lesson<'_>]) -> Result<Report> {
         messages,
     })
 }
+fn verify_test_run(stdout: &str) -> Result<()> {
+    let passed = stdout.lines().rev().find_map(|line| {
+        let rest = line.strip_prefix("test result: ok. ")?;
+        let (count, tail) = rest.split_once(" passed; ")?;
+        if !tail.starts_with("0 failed; ") {
+            return None;
+        }
+        count.parse::<usize>().ok()
+    });
+    if passed.is_some_and(|count| count > 0) {
+        Ok(())
+    } else {
+        Err("Rust 測試未實際通過任何測試".into())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rejects_empty_or_ignored_test_runs() {
+        assert!(verify_test_run("test result: ok. 1 passed; 0 failed; 1 ignored;").is_ok());
+        assert!(verify_test_run("test result: ok. 0 passed; 0 failed; 1 ignored;").is_err());
+        assert!(verify_test_run("test result: ok. 0 passed; 0 failed; 0 ignored;").is_err());
+        assert!(verify_test_run("not a test summary").is_err());
+    }
+
     #[test]
     fn wrap_and_paths() {
         assert_eq!(as_binary("let a=1;"), "fn main() {\nlet a=1;\n}\n");

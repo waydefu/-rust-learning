@@ -1,26 +1,8 @@
 //! Serialize the browser page-data contract without accepting pre-rendered JSON.
 
+use site_tools::json::write_script_string as string;
 use std::fmt::Write as _;
-fn string(out: &mut String, s: &str) {
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{08}' => out.push_str("\\b"),
-            '\u{0c}' => out.push_str("\\f"),
-            '<' => out.push_str("\\u003c"),
-            c if c <= '\u{1f}' => {
-                write!(out, "\\u{:04x}", c as u32).unwrap();
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-}
+
 fn property(out: &mut String, key: &str, value: &str) {
     string(out, key);
     out.push(':');
