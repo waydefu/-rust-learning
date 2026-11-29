@@ -27,6 +27,10 @@ console.log(run('check').trim());
 const base=process.env.BASE_PATH || '/';
 const actual=(await manifest()).sort(([a],[b])=>a<b?-1:a>b?1:0);
 const baseline=JSON.stringify(actual);
+async function assertUnchanged(context) {
+  const snapshot=JSON.stringify((await manifest()).sort(([a],[b])=>a<b?-1:a>b?1:0));
+  if(snapshot!==baseline)throw new Error(context+' changed prior output');
+}
 const historical=gunzipSync(await readFile(join(projectRoot,'tests/fixtures/site-baseline.json.gz')));
 const reference=JSON.parse(historical)[base];
 if (!reference || reference.base!==base) throw new Error('No approved output baseline for '+base);
@@ -45,7 +49,7 @@ for(const invalid of ['//external/','/../','/invalid path/']){
   const result=spawnSync(cargo,[...cli,'build'],{...opts,env:{...process.env,BASE_PATH:invalid}});
   if(result.error)throw result.error;
   if(result.status===null||result.status===0)throw new Error('Accepted invalid BASE_PATH '+invalid);
-  if(JSON.stringify((await manifest()).sort(([a],[b])=>a<b?-1:a>b?1:0))!==baseline)throw new Error('Failed build changed prior output');
+  await assertUnchanged('Invalid BASE_PATH '+invalid);
 }
 if(base==='/'){
   // Reject missing content and invalid JSON schemas without changing dist.
@@ -56,6 +60,7 @@ if(base==='/'){
     const result=spawnSync(cargo,[...cli,'build'],opts);
     if(result.error)throw result.error;
     if(result.status===null||result.status===0)throw new Error('Build accepted missing content');
+    await assertUnchanged('Missing content');
   }finally{await rename(moved,lesson);}
   const dataPath=join(projectRoot,'content/site-data.json');
   const originalData=await readFile(dataPath);
@@ -71,9 +76,10 @@ if(base==='/'){
       const result=spawnSync(cargo,[...cli,'build'],opts);
       if(result.error)throw result.error;
       if(result.status===null||result.status===0)throw new Error('Build accepted invalid source schema');
+      await assertUnchanged('Invalid source schema');
     }finally{await writeFile(dataPath,originalData);}
   }
-  if(JSON.stringify((await manifest()).sort(([a],[b])=>a<b?-1:a>b?1:0))!==baseline)throw new Error('Invalid source changed previous output');
+  await assertUnchanged('Invalid source');
   const cases=[
     ['index.html',s=>s.replace('<main id="main">','<main id="main"><p id="main">duplicate</p>'),'有重複 id'],
     ['index.html',s=>s.replace('href="#main"','href="#missing-anchor"'),'錨點不存在'],
@@ -100,5 +106,5 @@ if(base==='/'){
   }
   console.log('Native checker rejected '+cases.length+'/'+cases.length+' negative fixtures');
 }
-if(JSON.stringify((await manifest()).sort(([a],[b])=>a<b?-1:a>b?1:0))!==baseline)throw new Error('Regression fixtures were not restored');
+await assertUnchanged('Regression fixtures');
 console.log('Deterministic build, rejected invalid bases, unchanged full output tree');
