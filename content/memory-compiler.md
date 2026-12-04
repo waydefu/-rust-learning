@@ -24,11 +24,29 @@ String 的值一般可視為三項資訊：ptr（緩衝區位置）、len（已�
 
 T0：let a = String::from("abc"); a 有擁有權。
 
-T1：let b = a; 所有權移至 b，a 失效。
+T1：`let mut b = a;` 所有權移至 b，a 失效。`mut` 允許接下來修改 b。
 
 T2：b.push('!'); b 依可變權限修改。
 
 T3：b 離開作用域，執行必要清理，所擁有的記憶體可被釋放。
+
+以下是可實際執行的移動與修改範例：
+
+```rust run
+let a = String::from("abc");
+let mut b = a;
+b.push('!');
+assert_eq!(b, "abc!");
+// 預期無輸出
+```
+
+若移動後的綁定沒有宣告為可變，修改會被拒絕：
+
+```rust error E0596
+let a = String::from("abc");
+let b = a;
+b.push('!');
+```
 
 注意：所有權語意不代表機器碼一定複製固定三個欄位，編譯器可能最佳化。
 
@@ -53,7 +71,46 @@ fn choose<'a>(a: &'a str, b: &'a str) -> &'a str {
 }
 ```
 
-這個簽名告訴呼叫者：回傳值可能借用 a 或 b，所以呼叫端必須維持被選來源有效。編譯器使用約束推導可安全使用的範圍，而不是為 a、b 實際計秒。
+這個簽名告訴呼叫者：回傳值可能借用 a 或 b，但型別沒有承諾實際選了哪一個。因此回傳值的使用範圍必須位於兩個輸入借用的共同有效範圍內；不是只看執行時被選中的來源。編譯器使用約束推導可安全使用的範圍，而不是為 a、b 實際計秒。
+
+```rust run
+fn choose<'a>(a: &'a str, b: &'a str) -> &'a str {
+    if a.len() > b.len() { a } else { b }
+}
+let long = String::from("long");
+let short = String::from("b");
+assert_eq!(choose(&long, &short), "long");
+// 預期無輸出
+```
+
+即使執行時會選 long，離開 short 的作用域後仍不能使用這個回傳值：
+
+```rust error E0597
+fn choose<'a>(a: &'a str, b: &'a str) -> &'a str {
+    if a.len() > b.len() { a } else { b }
+}
+let long = String::from("long");
+let result;
+{
+    let short = String::from("b");
+    result = choose(&long, &short);
+}
+println!("{result}");
+```
+
+若函式只回傳第一個輸入的借用，則可讓回傳生命週期只與第一個輸入相關：
+
+```rust run
+fn first<'a>(a: &'a str, _b: &str) -> &'a str { a }
+let long = String::from("long");
+let result;
+{
+    let short = String::from("b");
+    result = first(&long, &short);
+}
+assert_eq!(result, "long");
+// 預期無輸出
+```
 
 ## 六、從原始碼到可執行檔，誰做了什麼？
 

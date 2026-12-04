@@ -4,6 +4,11 @@ export function initProgress() {
   const progress = document.querySelector('[data-progress]');
   const complete = document.querySelector('#complete');
   const completed = new Set([...chapterPaths.keys()].filter(id => storage.get(`completed-${id}`) === '1'));
+  const pending = new Set();
+  const resumeLinks = progress
+    ? [progress.querySelector('[data-resume]'), document.querySelector('[data-start]')].filter(Boolean)
+    : [];
+  const defaults = new Map(resumeLinks.map(link => [link, { href: link.getAttribute('href'), text: link.textContent }]));
   if (page.chapter) storage.set('last-chapter', page.chapter);
 
   function renderProgress() {
@@ -27,9 +32,15 @@ export function initProgress() {
       const path = chapterPaths.get(lastChapter);
       const section = storage.get(`last-section-${lastChapter}`);
       const resumeHref = `${page.base}${path}/${section ? '#' + encodeURIComponent(section) : ''}`;
-      for (const link of [progress.querySelector('[data-resume]'), document.querySelector('[data-start]')]) {
+      for (const link of resumeLinks) {
         link.href = resumeHref;
         link.textContent = link.matches('[data-start]') ? '繼續學習' : `繼續第 ${Number(lastChapter)} 章`;
+      }
+    } else {
+      for (const [link, original] of defaults) {
+        if (original.href === null) link.removeAttribute('href');
+        else link.setAttribute('href', original.href);
+        link.textContent = original.text;
       }
     }
   }
@@ -39,6 +50,8 @@ export function initProgress() {
     complete.addEventListener('click', () => {
       const done = !completed.has(page.chapter);
       const persisted = storage.set(`completed-${page.chapter}`, done ? '1' : '0');
+      if (persisted) pending.delete(page.chapter);
+      else pending.add(page.chapter);
       if (done) completed.add(page.chapter);
       else completed.delete(page.chapter);
       renderProgress();
@@ -47,12 +60,34 @@ export function initProgress() {
         : done ? '本章已標記完成，進度已儲存。' : '已取消本章的完成標記。';
     });
   }
+
   window.addEventListener('storage', event => {
-    if (!event.key?.startsWith('rust-learning-completed-')) return;
-    const id = event.key.slice('rust-learning-completed-'.length);
-    if (!chapterPaths.has(id)) return;
-    if (event.newValue === '1') completed.add(id);
-    else completed.delete(id);
+    try { if (event.storageArea !== localStorage) return; } catch { return; }
+    if (event.key === null) {
+      completed.clear();
+      pending.clear();
+    } else if (event.key.startsWith('rust-learning-completed-')) {
+      const id = event.key.slice('rust-learning-completed-'.length);
+      if (!chapterPaths.has(id)) return;
+      pending.delete(id);
+      if (event.newValue === '1') completed.add(id);
+      else completed.delete(id);
+    } else if (event.key !== 'rust-learning-last-chapter' &&
+               !event.key.startsWith('rust-learning-last-section-')) {
+      return;
+    }
+    renderProgress();
+  });
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    try {
+      const snapshot = [...chapterPaths.keys()].map(id => [id, localStorage.getItem(`rust-learning-completed-${id}`)]);
+      for (const [id, value] of snapshot) {
+        if (pending.has(id)) continue;
+        if (value === '1') completed.add(id);
+        else completed.delete(id);
+      }
+    } catch { /* Retain in-memory progress if storage is unavailable. */ }
     renderProgress();
   });
 }

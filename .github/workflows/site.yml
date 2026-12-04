@@ -19,10 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -30,12 +30,29 @@ jobs:
       - run: npm audit --audit-level=high
       - run: rustup show
       - run: cargo test --locked --workspace --manifest-path tools/Cargo.toml
-      - run: npm run test:regression
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:regression && npm run test:browser
+        id: unit
+      # Keep both baseline checks mandatory, but collect both candidates even
+      # when the first differs. Failure is never converted into success.
+      - name: 根路徑產物基準
+        if: ${{ !cancelled() && steps.unit.outcome == 'success' }}
+        run: npm run test:regression
+        env:
+          BASE_PATH: /
+      - name: Pages 產物基準
+        if: ${{ !cancelled() && steps.unit.outcome == 'success' }}
+        run: npm run test:regression
         env:
           BASE_PATH: /-rust-learning/
-      - uses: actions/upload-artifact@v4
+      - run: npx playwright install --with-deps chromium
+        id: browser_install
+        if: ${{ !cancelled() && steps.unit.outcome == 'success' }}
+      - name: 獨立建置及瀏覽器回歸
+        id: browser_fixture
+        if: ${{ !cancelled() && steps.browser_install.outcome == 'success' }}
+        run: npm run build && npm run check && npm run test:browser
+        env:
+          BASE_PATH: /-rust-learning/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: approved-output-evidence
@@ -43,6 +60,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
       - name: 驗證 Rust 本機預覽伺服器
+        if: ${{ !cancelled() && steps.browser_fixture.outcome == 'success' }}
         env:
           BASE_PATH: /-rust-learning/
           HOST: 127.0.0.1
@@ -64,8 +82,9 @@ jobs:
           test "$(curl --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' "$url/chapters/ownership")" = 308
           test "$(curl --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' "$url/not-here/")" = 404
           test "$(curl --path-as-is --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' "$url/%2e%2e/README.md")" = 404
-          TEST_ORIGIN="$url/" node scripts/regression/measure-mobile.mjs
-      - uses: actions/upload-artifact@v4
+          TEST_BASE_URL="$url/" npm run test:browser
+          TEST_BASE_URL="$url/" node scripts/regression/measure-mobile.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: mobile-performance
@@ -78,7 +97,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: 驗證無 Node 及 npm 依賴
@@ -102,10 +121,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -115,7 +134,7 @@ jobs:
           BASE_PATH: /-rust-learning/
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npx playwright test --config=playwright.cross.config.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: cross-browser-traces
@@ -127,7 +146,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - run: rustup component add rustfmt clippy
@@ -154,7 +173,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: 無網路、唯讀、非 root 容器執行
@@ -165,7 +184,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - run: rustup component add llvm-tools-preview
@@ -179,7 +198,7 @@ jobs:
           BASE_PATH=/-rust-learning/ cargo llvm-cov run --no-report --locked --manifest-path tools/site-render/Cargo.toml -- check
           cargo llvm-cov report --manifest-path tools/Cargo.toml --json --output-path .quality-evidence/coverage.json
           cargo llvm-cov report --manifest-path tools/Cargo.toml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: rust-coverage
@@ -199,11 +218,14 @@ jobs:
     outputs:
       artifact_name: ${{ steps.package.outputs.artifact_name }}
       artifact_id: ${{ steps.upload.outputs.artifact_id }}
+      report_sha: ${{ steps.package.outputs.report_sha }}
+      expected_markdown: ${{ steps.package.outputs.expected_markdown }}
+      expected_pages: ${{ steps.package.outputs.expected_pages }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
         id: pages
       - name: 純 Rust 建置與驗證
         run: |
@@ -216,7 +238,12 @@ jobs:
         run: |
           printf '%s\n' "$GITHUB_SHA" > dist/build-revision.txt
           printf 'artifact_name=github-pages-%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-pages-artifact@v4
+          markdown=$(jq -er 'length' content/catalog.json)
+          pages=$((markdown + 3))
+          jq -e --argjson markdown "$markdown" --argjson pages "$pages" '.pages == $pages and (.markdown | length) == $markdown' dist/build-render-report.json
+          report_sha=$(sha256sum dist/build-render-report.json | cut -d ' ' -f1)
+          printf 'report_sha=%s\nexpected_markdown=%s\nexpected_pages=%s\n' "$report_sha" "$markdown" "$pages" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         id: upload
         with:
           path: dist
@@ -269,13 +296,16 @@ jobs:
           done
           echo "::error::Pages artifact $ARTIFACT_ID is still not visible; retry the workflow"
           exit 1
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
         id: deployment
         with:
           artifact_name: ${{ needs.build_pages.outputs.artifact_name }}
       - name: 驗證線上入口與章節
         env:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          REPORT_SHA: ${{ needs.build_pages.outputs.report_sha }}
+          EXPECTED_MARKDOWN: ${{ needs.build_pages.outputs.expected_markdown }}
+          EXPECTED_PAGES: ${{ needs.build_pages.outputs.expected_pages }}
         run: |
           endpoint="${PAGE_URL%/}"
           # A successful HTTP response may still be the previous deployment.
@@ -300,4 +330,5 @@ jobs:
           grep -Fq '.lesson-callout' /tmp/rust-site.css
           test -s /tmp/rust-site.css
           curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 2 --max-time 20 "$endpoint/build-render-report.json" -o /tmp/rust-render-report.json
-          jq -e '.layout == "rust" and .pages == 34 and (.markdown | length) == 31 and all(.markdown[]; .renderer == "rust") and .highlight.renderer == "rust" and .highlight.total > 0 and .highlight.native == .highlight.total and .highlight.fallback == 0' /tmp/rust-render-report.json
+          test "$(sha256sum /tmp/rust-render-report.json | cut -d ' ' -f1)" = "$REPORT_SHA"
+          jq -e --argjson pages "$EXPECTED_PAGES" --argjson markdown "$EXPECTED_MARKDOWN" '.layout == "rust" and .pages == $pages and (.markdown | length) == $markdown and all(.markdown[]; .renderer == "rust") and .highlight.renderer == "rust" and .highlight.total > 0 and .highlight.native == .highlight.total and .highlight.fallback == 0' /tmp/rust-render-report.json

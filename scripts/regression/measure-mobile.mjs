@@ -2,8 +2,9 @@
 import { chromium, devices } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 
-const base=process.env.TEST_ORIGIN || 'http://127.0.0.1:4173/-rust-learning/';
+const base=process.env.TEST_BASE_URL || process.env.TEST_ORIGIN || 'http://127.0.0.1:4173/-rust-learning/';
 const origin=new URL(base);
+if (!origin.pathname.endsWith('/')) throw new Error('TEST_BASE_URL must end in /');
 if (!['127.0.0.1','localhost'].includes(origin.hostname)) throw new Error('Measure a local preview, not the production site');
 const browser=await chromium.launch({headless:true});
 const samples=[];

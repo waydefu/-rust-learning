@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: './tests',
   testMatch: 'platform.spec.mjs',
-  grep: /home to chapter|mobile drawer|reduced motion skips|reading indicator|interactive Vec|iterator laziness/,
+  grep: /home to chapter|mobile drawer|reduced motion skips|reading indicator|interactive Vec|iterator laziness|same-page search|progress synchronizes/,
   workers: 2,
   use: { trace:'retain-on-failure', colorScheme:'light' },
   projects: [

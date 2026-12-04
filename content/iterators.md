@@ -24,9 +24,33 @@ assert_eq!(it.next(), Some(&2));
 // 預期無輸出
 ```
 
-`Iterator` trait 定義 `Item` 關聯型別及 `next() -> Option<Self::Item>`。Some 表示有下一項，None 表示已結束。每次呼叫 next 才讓進度往前。
+`Iterator` trait 定義 `Item` 關聯型別及 `next() -> Option<Self::Item>`。`Some` 表示有下一項，`None` 表示這次沒有下一項。一般 Iterator 不保證第一次 None 後永遠都是 None；`FusedIterator` 或 `.fuse()` 才提供這項保證。每次呼叫 next 才讓進度往前。
 
-iter() 借用元素；iter_mut() 可變借用元素；into_iter() 取得對集合的擁有權並依其實作消耗或移動元素。這三者不是單純寫法不同，所有權效果直接不同。
+iter() 共享借用元素；iter_mut() 可變借用元素；into_iter() 依接收值的型別實作 IntoIterator。對擁有的 Vec 呼叫會消耗向量，對 &Vec 或 &mut Vec 則分別取得共享或可變借用的迭代器。這三者不是單純寫法不同，所有權效果直接不同。
+
+```rust run
+let values = vec![1, 2, 3];
+let total: i32 = (&values).into_iter().copied().sum();
+assert_eq!(total, 6);
+assert_eq!(values.len(), 3);
+// 預期無輸出
+```
+
+以下的自訂迭代器可能在 None 後再次產生元素；加上 fuse() 就會保持結束狀態：
+
+```rust run
+let mut steps = [Some(1), None, Some(3)].into_iter();
+let mut it = std::iter::from_fn(|| steps.next().flatten());
+assert_eq!(it.next(), Some(1));
+assert_eq!(it.next(), None);
+assert_eq!(it.next(), Some(3));
+let mut steps = [Some(1), None, Some(3)].into_iter();
+let mut fused = std::iter::from_fn(|| steps.next().flatten()).fuse();
+assert_eq!(fused.next(), Some(1));
+assert_eq!(fused.next(), None);
+assert_eq!(fused.next(), None);
+// 預期無輸出
+```
 
 > **next 如何一步一步前進** <!-- callout:walkthrough -->
 >

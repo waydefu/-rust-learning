@@ -163,7 +163,7 @@ fn success(output: Output) -> Result<()> {
         Err(format!("{}{}", output.stdout, output.stderr))
     }
 }
-fn main_line(source: &str, allow_async: bool) -> bool {
+pub(super) fn main_line(source: &str, allow_async: bool) -> bool {
     source.lines().any(|line| {
         let line = if allow_async { line.trim_start() } else { line };
         let line = if allow_async {
